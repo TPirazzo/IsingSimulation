@@ -2,10 +2,13 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <cuda_runtime.h>
+#include <curand_kernel.h>
 
 #define THREADS_PER_BLOCK_X 16 // Number of threads per block in X
 #define THREADS_PER_BLOCK_Y 16 // Number of threads per block in Y
 #define RANDOM_SEED 42 // random seed for replicability
+
 
 //============================
 //      Useful functions
@@ -96,6 +99,32 @@ void initialize_ordered_lattice(int *lattice, int lattice_linear_size){
 
 }
 
+//==============================
+//      Kernels definition
+//==============================
+
+__global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_states, int lattice_linear_size, unsigned long seed) {
+    
+    // Compute the 2D indexes of each thread in the global grid
+    int col = blockIdx.x * blockDim.x + threadIdx.x;
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+
+    // Check the sizes
+    if (row < lattice_linear_size && col < lattice_linear_size) {
+        int idx = row * lattice_linear_size + col;
+
+        // Initialize the state of the random number generator for the thread in position idx
+        curand_init(seed, idx, 0, &d_states[idx]);
+
+        // Draw the value -1 o +1 -> draw a random number in [0,1] and then select
+        // -1 if it is < 0.5 or +1 otherwise
+        float r = curand_uniform(&d_states[idx]);
+        d_lattice[idx] = (r < 0.5f) ? -1 : 1;
+    }
+}
+
+
+
 int main(){
 
     // Fix the random seed for replicability
@@ -104,20 +133,31 @@ int main(){
     // Define the lattice linear size
     int L = 32; 
 
-    // Allocate the memory
-    int *lattice = (int *)malloc(L * L * sizeof(int));
+    // Memory size
+    size_t lattice_mem_size = L * L * sizeof(int);
+    size_t states_mem_size = L * L * sizeof(curandState);
+
+    // Allocate the memory for lattice on the cpu
+    int *h_lattice = (int *)malloc(lattice_mem_size);
     if (lattice == NULL) return 1;
 
-    // Initialize the "hot" lattice (random initialization)
-    initialize_random_lattice(lattice, L);
-    write_lattice_pgm("hot_lattice.pgm", lattice, L, 10, 255);
+    // Allocate the memory for the lattice on the gpu
+    float *d_lattice; 
+    curandState *d_rnd_state;
+    cudaMalloc((void**) &d_lattice, lattice_mem_size);
 
-    // Initialize the "cold" lattice 
-    initialize_ordered_lattice(lattice, L);
-    write_lattice_pgm("cold_lattice.pgm", lattice, L, 10, 255);
+    // Copy the lattice from host to device
+
+    // Initialize the "hot" lattice on the host (random initialization)
+    initialize_random_lattice(h_lattice, L);
+    write_lattice_pgm("hot_lattice.pgm", h_lattice, L, 10, 255);
+
+    // Initialize the "cold" lattice on the host
+    initialize_ordered_lattice(h_lattice, L);
+    write_lattice_pgm("cold_lattice.pgm", h_lattice, L, 10, 255);
 
     // Free the memory
-    free(lattice);
+    free(h_lattice);
 
     // debug
     printf("Immagini PGM generate con successo!\n");
