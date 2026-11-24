@@ -103,7 +103,7 @@ void initialize_ordered_lattice(int *lattice, int lattice_linear_size){
 //      Kernels definition
 //==============================
 
-__global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_states, int lattice_linear_size, unsigned long seed) {
+__global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_states, int lattice_linear_size, unsigned long long seed) {
     
     // Compute the 2D indexes of each thread in the global grid
     int col = blockIdx.x * blockDim.x + threadIdx.x;
@@ -114,12 +114,17 @@ __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_sta
         int idx = row * lattice_linear_size + col;
 
         // Initialize the state of the random number generator for the thread in position idx
-        curand_init(seed, idx, 0, &d_states[idx]);
+        // Use a local variable for the random state
+        curandState local_state;
+        curand_init(seed, idx, 0, &local_state);
 
         // Draw the value -1 o +1 -> draw a random number in [0,1] and then select
         // -1 if it is < 0.5 or +1 otherwise
-        float r = curand_uniform(&d_states[idx]);
+        float r = curand_uniform(&local_state);
         d_lattice[idx] = (r < 0.5f) ? -1 : 1;
+
+        // Save the updated random state in the global memory
+        d_states[idx] = local_state;
     }
 }
 
@@ -139,25 +144,89 @@ int main(){
 
     // Allocate the memory for lattice on the cpu
     int *h_lattice = (int *)malloc(lattice_mem_size);
-    if (lattice == NULL) return 1;
+    if (h_lattice == NULL) return 1;
 
     // Allocate the memory for the lattice on the gpu
-    float *d_lattice; 
+    int *d_lattice; 
     curandState *d_rnd_state;
     cudaMalloc((void**) &d_lattice, lattice_mem_size);
+    cudaMalloc((void**) &d_rnd_state, states_mem_size);
 
-    // Copy the lattice from host to device
+    // Checking wheter there are errors in the copy from host to device
+    cudaCheckError(cudaMemcpy(d_lattice, h_lattice, lattice_mem_size, cudaMemcpyHostToDevice));
+
+    // Calculation on the GPU-------------------------------------------------------------------------
+    // Define the block and grid dimensions
+    dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
+    dim3 gridDim((L + blockDim.x - 1) / blockDim.x, 
+                    (L + blockDim.y - 1) / blockDim.y);
+
+    // Create the cuda events for timing
+    cudaEvent_t start, stop;
+
+    // Start the timer
+    cudaEventCreate(&start);
+    cudaEventCreate(&stop);
+    cudaEventRecord(start);
+
+    // Launch the CUDA kernel to apply the convolution
+    lattice_initialization_kernel <<< gridDim, blockDim >>> (d_lattice, d_rnd_state, L, RANDOM_SEED);
+    
+    // Stop the timer
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+
+    // Calculate the elapsed time in milliseconds
+    float init_time = 0;
+    cudaEventElapsedTime(&init_time, start, stop);
+    printf("Time for a hot initialization of the lattice: %f ms\n", init_time);
+
+    // Copy the output image back to the host
+    cudaMemcpy(h_lattice, d_lattice, lattice_mem_size, cudaMemcpyDeviceToHost);
+
+    // Write the image to a new PGM file
+    write_lattice_pgm("hot_lattice_gpu.pgm", h_lattice, L, 10, 255);
+
+    // Calculation ont CPU------------------------------------------------------------------------------
+
+    // Start the timer
+    cudaEventRecord(start);
 
     // Initialize the "hot" lattice on the host (random initialization)
     initialize_random_lattice(h_lattice, L);
+
+    // Stop the timer
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    float init_time_hot_cpu = 0;
+    cudaEventElapsedTime(&init_time_hot_cpu, start, stop);
+    printf("Time for a hot initialization of the lattice on the cpu: %f ms\n", init_time_hot_cpu);
+
+    // Write the result on an image
     write_lattice_pgm("hot_lattice.pgm", h_lattice, L, 10, 255);
+
+    // Start the timer
+    cudaEventRecord(start);
 
     // Initialize the "cold" lattice on the host
     initialize_ordered_lattice(h_lattice, L);
+
+    // Stop the timer
+    cudaEventRecord(stop);
+    cudaEventSynchronize(stop);
+    float init_time_cold_cpu = 0;
+    cudaEventElapsedTime(&init_time_cold_cpu, start, stop);
+    printf("Time for a cold initialization of the lattice on the cpu: %f ms\n", init_time_cold_cpu);
+
+    // Write the result on an image
     write_lattice_pgm("cold_lattice.pgm", h_lattice, L, 10, 255);
 
     // Free the memory
     free(h_lattice);
+    cudaFree(d_lattice);
+    cudaFree(d_rnd_state);
+    cudaEventDestroy(start);
+    cudaEventDestroy(stop);
 
     // debug
     printf("Immagini PGM generate con successo!\n");
