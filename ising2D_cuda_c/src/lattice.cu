@@ -27,6 +27,8 @@ __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_sta
 // ==============================
 //      Host wrappers
 // ==============================
+
+// Wrap function to allocate and manage the memory
 void allocate_system(IsingSystem &sys, int L) {
     sys.L = L;
     size_t lattice_mem_size = L * L * sizeof(int);
@@ -42,12 +44,14 @@ void allocate_system(IsingSystem &sys, int L) {
     cudaCheckError(cudaMalloc((void **)&sys.d_rnd_state, states_mem_size));
 }
 
+// Wrap function to free the memory
 void free_system(IsingSystem &sys) {
     free(sys.h_lattice);
     cudaCheckError(cudaFree(sys.d_lattice));
     cudaCheckError(cudaFree(sys.d_rnd_state));
 }
 
+// Wrap function to do the initialization on the gpu and measure execution time
 float init_hot_gpu(IsingSystem &sys, unsigned long long seed) {
     dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
     dim3 gridDim((sys.L + blockDim.x - 1) / blockDim.x,

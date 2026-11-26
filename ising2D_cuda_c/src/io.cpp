@@ -1,8 +1,11 @@
 #include "io.h"
+#include "lattice.cuh"
 #include <cstdio>
+#include <fstream>
+#include <iostream>
 
 //Function to write a PGM file of the lattice
-void write_lattice_pgm(const char *filename, int *lattice, int lattice_linear_size, int scaling_factor, int max_val) {
+void write_lattice_pgm(const char *filename, const int *lattice, int lattice_linear_size, int scaling_factor, int max_val) {
     FILE *file = fopen(filename, "w");
     if (file == NULL) {
         printf("Error: Could not open file for writing.\n");
@@ -48,4 +51,32 @@ void write_lattice_pgm(const char *filename, int *lattice, int lattice_linear_si
     }
 
     fclose(file);  // Close the file
+}
+
+void header_log(const std::string& log_filename, const IsingSystem& system){
+
+    // std::ios::trunc -> clear the file before writing in the header
+    std::ofstream log_file(log_filename, std::ios::trunc);
+    if (!log_file.is_open()) {
+        std::cerr << "Error in the opening of the log file: " << log_filename << "\n";
+        return;
+    }
+    log_file << "===========================" << "\n";
+    log_file << "         LOG FILE          " << "\n";
+    log_file << "===========================" << "\n" << "\n";
+    log_file << "SYSTEM PARAMETERS" << "\n" << "\n";
+    log_file << "Linear size of the simulated system: " << system.L << "\n";
+    
+}
+
+// append the message at the end of the logfile
+void append_log(const std::string& log_filename, const std::string& message) {
+    
+    // std::ios::app -> add the message at the end of the file
+    std::ofstream log_file(log_filename, std::ios::app);
+    if (!log_file.is_open()) {
+        std::cerr << "Error in the opening of the log file: " << log_filename << "\n";
+        return;
+    }
+    log_file << message << "\n";
 }

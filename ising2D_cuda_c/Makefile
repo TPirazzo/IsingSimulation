@@ -2,15 +2,16 @@
 NVCC = nvcc
 CXX = g++
 
-# Flags meaning:
-# -03: abilitate the maximum optimization methods in the compilation
-# -std=c++17: set the most recent c++ standard
-# -Iinclude: tell to the compilator to look for the header files alsoin the \include repo
-NVCC_FLAGS = -O3 -std=c++17 -Iinclude
-CXX_FLAGS  = -O3 -std=c++17 -Iinclude
-
 # Set the cuda path only if it is not already set 
 CUDA_PATH ?= /usr/local/cuda
+
+# Flags meaning:
+# -03: abilitate the maximum optimization methods in the compilation
+# -std=c++11: set the c++ standard compatible with the jetson board
+# -Iinclude: tell to the compilator to look for the header files alsoin the \include repo
+NVCC_FLAGS = -O3 -std=c++11 -Iinclude
+CXX_FLAGS  = -O3 -std=c++11 -Iinclude -I$(CUDA_PATH)/include
+
 # linker flags
 LDFLAGS = -L$(CUDA_PATH)/lib64 -lcudart
 
