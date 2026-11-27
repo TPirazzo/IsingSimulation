@@ -12,14 +12,19 @@ typedef struct curandStateXORWOW curandState;
 // System attributes
 struct IsingSystem {
     int L;              // Linear size of the lattice
-    int *h_lattice;     // pointer to lattice on the host
-    int *d_lattice;     // pointer to lattice on the device
-    int8_t* d_spins;    // Pointer to the spins on the GPU
+    int N;      // Number of spins in the lattice
+    float T;            // Temperature
+    int *h_lattice;     // Pointer to lattice on the host
+    int *d_lattice;     // Pointer to lattice on the device
+    size_t lattice_mem_size;     // Lattice memory size 
+    size_t states_mem_size;      // Random states memory size
+
+    //int8_t* d_spins;    // Pointer to the spins on the GPU
     curandState* d_rnd_state; // Pointer to the random states for random generator on GPU
 };
 
 // Wrap functions for memory managment
-void allocate_system(IsingSystem &sys, int L);
+void allocate_system(IsingSystem &sys, int L, float T);
 void free_system(IsingSystem &sys);
 
 // Wrap functions for initializations (return the execution time in ms)

@@ -55,6 +55,17 @@ void write_lattice_pgm(const char *filename, const int *lattice, int lattice_lin
 
 void header_log(const std::string& log_filename, const IsingSystem& system){
 
+    // Retrive the date from the OS
+    time_t rawtime;
+    time(&rawtime);
+
+    // Convert in to the local time
+    struct tm *timeinfo = localtime(&rawtime);
+
+    // Prepare the string YYYY-MM-DD HH:MM:SS
+    char buffer[80];
+    strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", timeinfo);
+
     // std::ios::trunc -> clear the file before writing in the header
     std::ofstream log_file(log_filename, std::ios::trunc);
     if (!log_file.is_open()) {
@@ -62,10 +73,13 @@ void header_log(const std::string& log_filename, const IsingSystem& system){
         return;
     }
     log_file << "===========================" << "\n";
-    log_file << "         LOG FILE          " << "\n";
+    log_file << " LOG FILE - " << buffer << "\n";
     log_file << "===========================" << "\n" << "\n";
     log_file << "SYSTEM PARAMETERS" << "\n" << "\n";
     log_file << "Linear size of the simulated system: " << system.L << "\n";
+    log_file << "Temperature: " << system.T << "\n";
+    log_file << "Memory size of the lattice: " << system.lattice_mem_size << "\n";
+
     
 }
 

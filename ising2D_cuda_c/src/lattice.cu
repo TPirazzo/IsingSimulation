@@ -29,19 +29,21 @@ __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_sta
 // ==============================
 
 // Wrap function to allocate and manage the memory
-void allocate_system(IsingSystem &sys, int L) {
+void allocate_system(IsingSystem &sys, int L, float T) {
     sys.L = L;
-    size_t lattice_mem_size = L * L * sizeof(int);
-    size_t states_mem_size = L * L * sizeof(curandState);
+    sys.T = T;
+    sys.N = L * L;
+    sys.lattice_mem_size = L * L * sizeof(int);
+    sys.states_mem_size = L * L * sizeof(curandState);
 
-    sys.h_lattice = (int *)malloc(lattice_mem_size);
+    sys.h_lattice = (int *)malloc(sys.lattice_mem_size);
     if (sys.h_lattice == NULL) {
         fprintf(stderr, "Host malloc failed\n");
         exit(EXIT_FAILURE);
     }
 
-    cudaCheckError(cudaMalloc((void **)&sys.d_lattice, lattice_mem_size));
-    cudaCheckError(cudaMalloc((void **)&sys.d_rnd_state, states_mem_size));
+    cudaCheckError(cudaMalloc((void **)&sys.d_lattice, sys.lattice_mem_size));
+    cudaCheckError(cudaMalloc((void **)&sys.d_rnd_state, sys.states_mem_size));
 }
 
 // Wrap function to free the memory
@@ -78,8 +80,7 @@ float init_hot_gpu(IsingSystem &sys, unsigned long long seed) {
 float init_hot_cpu(IsingSystem &sys) {
     auto start = std::chrono::high_resolution_clock::now();
 
-    int N = sys.L * sys.L;
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < sys.N; i++) {
         sys.h_lattice[i] = (rand() % 2) * 2 - 1;
     }
 
@@ -90,8 +91,7 @@ float init_hot_cpu(IsingSystem &sys) {
 float init_cold_cpu(IsingSystem &sys) {
     auto start = std::chrono::high_resolution_clock::now();
 
-    int N = sys.L * sys.L;
-    for (int i = 0; i < N; i++) {
+    for (int i = 0; i < sys.N; i++) {
         sys.h_lattice[i] = 1;
     }
 
@@ -100,6 +100,5 @@ float init_cold_cpu(IsingSystem &sys) {
 }
 
 void sync_lattice_to_host(IsingSystem &sys) {
-    size_t lattice_mem_size = sys.L * sys.L * sizeof(int);
-    cudaCheckError(cudaMemcpy(sys.h_lattice, sys.d_lattice, lattice_mem_size, cudaMemcpyDeviceToHost));
+    cudaCheckError(cudaMemcpy(sys.h_lattice, sys.d_lattice, sys.lattice_mem_size, cudaMemcpyDeviceToHost));
 }
