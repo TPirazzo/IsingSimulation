@@ -7,8 +7,8 @@
 int main() {
 
     srand(RANDOM_SEED);
-    int L = 32;
-    float beta = 0.0;
+    int L = 64;
+    float beta = 0.5;
 
     // Here we call the wrap functions -> no cuda syntax
     IsingSystem sys;

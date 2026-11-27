@@ -140,7 +140,7 @@ void allocate_system(IsingSystem &sys, int L, float T){
 // Wrap function to free the memory
 void free_system(IsingSystem &sys) {
     free(sys.h_lattice);
-    free(sys.d_flip_count);
+    free(sys.h_flip_count);
     cudaCheckError(cudaFree(sys.d_lattice));
     cudaCheckError(cudaFree(sys.d_rnd_state));
     cudaCheckError(cudaFree(sys.d_flip_count));
