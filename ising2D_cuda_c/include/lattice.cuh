@@ -16,6 +16,8 @@ struct IsingSystem {
     float T;            // Temperature
     int *h_lattice;     // Pointer to lattice on the host
     int *d_lattice;     // Pointer to lattice on the device
+    int *h_flip_count;  // Pointer to the variable to retrieve the correspondent variable from the device
+    int *d_flip_count;  // Pointer to the variable to count the number of flips per step
     size_t lattice_mem_size;     // Lattice memory size 
     size_t states_mem_size;      // Random states memory size
 
@@ -31,6 +33,7 @@ void free_system(IsingSystem &sys);
 float init_hot_gpu(IsingSystem &sys, unsigned long long seed);
 float init_hot_cpu(IsingSystem &sys);
 float init_cold_cpu(IsingSystem &sys);
+float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed);
 
 // Wrap function for data transmission Device -> Host
 void sync_lattice_to_host(IsingSystem &sys);

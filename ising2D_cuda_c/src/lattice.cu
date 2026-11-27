@@ -8,6 +8,8 @@
 //      Kernels definition
 // ==============================
 __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_states, int lattice_linear_size, unsigned long long seed) {
+
+    // Define the global index
     int col = blockIdx.x * blockDim.x + threadIdx.x;
     int row = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -20,16 +22,97 @@ __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_sta
         float r = curand_uniform(&local_state);
         d_lattice[idx] = (r < 0.5f) ? -1 : 1;
 
+        // save the curanState for the next step 
         d_states[idx] = local_state;
     }
 }
+
+// Chess trick! -> update separatly the "odd_spins" and the "even_spins" -> color = 0 (even); color = 1 (odd);
+__global__ void mc_step(int *d_lattice, curandState *d_states, unsigned int color, int lattice_linear_size, float beta, int* d_flip_count){
+
+    // Define a variable shared by all the threads in a block to count the flipped spins
+    __shared__ int block_flips;
+
+    // Use just a thread to set at zero the variable value 
+    if (threadIdx.x == 0 && threadIdx.y == 0){
+        block_flips = 0;
+    }
+    // In a given block the threads are executed in warps of 32 thread
+    // Syncronization is needed to avoid race condition
+    __syncthreads();
+    
+    // Define the global index
+    int col = blockIdx.x * blockDim.x + threadIdx.x;
+    int row = blockIdx.y * blockDim.y + threadIdx.y;
+
+    int l = lattice_linear_size;
+    bool flip = false;
+
+    if (row < l && col < l) {
+
+        // Divide the lattice in "even" and odd "sites"
+        // Shutdown the threads of the other "color"
+        if ( ((row + col) & 1) == color ){
+
+            // Define the global index of the thread
+            int idx = row * l + col;
+
+            // Retrive the random state
+            curandState local_state = d_states[idx];
+
+            // Instatiate useful local variables
+            float Delta_E;
+            float nn_sum;
+            int spin = d_lattice[idx];
+            
+            // neighbors with periodic boundary conditions
+            int right = ( col == l-1 )  ? 0   : col + 1;
+            int left  = ( col == 0 )    ? l-1 : col - 1;
+            int up    = ( row == 0 )    ? l-1 : row - 1;
+            int down  = ( row == l-1 )  ? 0   : row + 1;
+
+            // Sum up the spin values of the neighbours 
+            nn_sum = d_lattice[row * l + right] +
+                     d_lattice[row * l + left] +
+                     d_lattice[up * l + col] +
+                     d_lattice[down * l + col] ;
+            
+            // Compute the energy variation given by the spin flip (J=1, k=1)
+            Delta_E = 2.0f * spin * nn_sum;
+
+            // Metropolis criterion
+            if ( Delta_E < 0 || (curand_uniform(&local_state) < expf(-beta * Delta_E)) ){
+                d_lattice[idx] = -spin;
+                flip = true;
+            }
+
+            // save the curanState for the next step 
+            d_states[idx] = local_state;
+             
+        }
+    }
+
+    // flip => increment the block shared variable by one
+    if (flip) {
+        atomicAdd(&block_flips, 1);
+    }
+    // Wait for all the threads to finish the computation before updating the global variable
+    __syncthreads(); 
+
+    // Only one thread add the partial result to the general counter
+    if (threadIdx.x == 0 && threadIdx.y == 0) {
+        atomicAdd(d_flip_count, block_flips);
+    }
+} 
+
+    
 
 // ==============================
 //      Host wrappers
 // ==============================
 
 // Wrap function to allocate and manage the memory
-void allocate_system(IsingSystem &sys, int L, float T) {
+void allocate_system(IsingSystem &sys, int L, float T){
     sys.L = L;
     sys.T = T;
     sys.N = L * L;
@@ -42,15 +125,25 @@ void allocate_system(IsingSystem &sys, int L, float T) {
         exit(EXIT_FAILURE);
     }
 
+    sys.h_flip_count = (int *)malloc(sizeof(int));
+    if (sys.h_flip_count == NULL) {
+        fprintf(stderr, "Host malloc failed\n");
+        exit(EXIT_FAILURE);
+    }
+
     cudaCheckError(cudaMalloc((void **)&sys.d_lattice, sys.lattice_mem_size));
     cudaCheckError(cudaMalloc((void **)&sys.d_rnd_state, sys.states_mem_size));
+    cudaCheckError(cudaMalloc((void **)&sys.d_flip_count, sizeof(int)));
+
 }
 
 // Wrap function to free the memory
 void free_system(IsingSystem &sys) {
     free(sys.h_lattice);
+    free(sys.d_flip_count);
     cudaCheckError(cudaFree(sys.d_lattice));
     cudaCheckError(cudaFree(sys.d_rnd_state));
+    cudaCheckError(cudaFree(sys.d_flip_count));
 }
 
 // Wrap function to do the initialization on the gpu and measure execution time
@@ -77,6 +170,37 @@ float init_hot_gpu(IsingSystem &sys, unsigned long long seed) {
     return elapsed_ms;
 }
 
+// Wrap function to do a single simulation step on the gpu and measure execution time
+float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed) {
+    dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
+    dim3 gridDim((sys.L + blockDim.x - 1) / blockDim.x,
+                 (sys.L + blockDim.y - 1) / blockDim.y);
+
+    cudaEvent_t start, stop;
+    cudaCheckError(cudaEventCreate(&start));
+    cudaCheckError(cudaEventCreate(&stop));
+
+    // Initialize the lattice
+    lattice_initialization_kernel<<<gridDim, blockDim>>>(sys.d_lattice, sys.d_rnd_state, sys.L, seed);
+
+    // Compute a single step with the "chess" trick
+    cudaCheckError(cudaEventRecord(start));
+    mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 0, sys.L, beta, sys.d_flip_count);
+    mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 0, sys.L, beta, sys.d_flip_count);
+    cudaCheckError(cudaGetLastError());
+    cudaCheckError(cudaEventRecord(stop));
+    cudaCheckError(cudaEventSynchronize(stop));
+
+    // Compute execution time
+    float elapsed_ms = 0.0f;
+    cudaCheckError(cudaEventElapsedTime(&elapsed_ms, start, stop));
+
+    cudaCheckError(cudaEventDestroy(start));
+    cudaCheckError(cudaEventDestroy(stop));
+    return elapsed_ms;
+}
+
+// Initialization of the lattice on the cpu
 float init_hot_cpu(IsingSystem &sys) {
     auto start = std::chrono::high_resolution_clock::now();
 
@@ -88,6 +212,7 @@ float init_hot_cpu(IsingSystem &sys) {
     return std::chrono::duration<float, std::milli>(stop - start).count();
 }
 
+// Initialization of the lattice on the cpu
 float init_cold_cpu(IsingSystem &sys) {
     auto start = std::chrono::high_resolution_clock::now();
 
@@ -99,6 +224,8 @@ float init_cold_cpu(IsingSystem &sys) {
     return std::chrono::duration<float, std::milli>(stop - start).count();
 }
 
+// Move data from device to host
 void sync_lattice_to_host(IsingSystem &sys) {
     cudaCheckError(cudaMemcpy(sys.h_lattice, sys.d_lattice, sys.lattice_mem_size, cudaMemcpyDeviceToHost));
+    cudaCheckError(cudaMemcpy(sys.h_flip_count, sys.d_flip_count, sizeof(int), cudaMemcpyDeviceToHost));
 }
