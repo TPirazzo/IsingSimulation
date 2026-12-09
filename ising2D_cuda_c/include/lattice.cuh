@@ -18,6 +18,7 @@ struct IsingSystem {
     int *d_lattice;     // Pointer to lattice on the device
     int *h_flip_count;  // Pointer to the variable to retrieve the correspondent variable from the device
     int *d_flip_count;  // Pointer to the variable to count the number of flips per step
+    int *d_energy;      // Pointer to the variable to compute the lattice energy
     size_t lattice_mem_size;     // Lattice memory size 
     size_t states_mem_size;      // Random states memory size
 
