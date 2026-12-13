@@ -8,11 +8,11 @@ int main() {
 
     srand(RANDOM_SEED);
     int L = 32;
-    float beta = 0.0;
+    float beta = 0.5;
 
     // Here we call the wrap functions -> no cuda syntax
     IsingSystem sys;
-    allocate_system(sys, L, beta);
+    allocate_system(sys, L, beta, L);
 
     // Define a log file path and write the system description
     std::string log_path = "data/simulation.log";

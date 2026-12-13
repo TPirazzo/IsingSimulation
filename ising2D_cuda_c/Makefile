@@ -24,7 +24,7 @@ COMMON_OBJS = build/lattice.o build/io.o
 
 # Specific object files for each main
 OBJS1 = $(COMMON_OBJS) build/main.o
-OBJS2 = $(COMMON_OBJS) build/main_single_step.o
+OBJS2 = $(COMMON_OBJS) build/observables.o build/main_single_step.o
 
 # First execute TARGET
 all: directories $(TARGET1) $(TARGET2)
@@ -38,6 +38,12 @@ directories:
 build/lattice.o: src/lattice.cu include/lattice.cuh include/cuda_utils.cuh
 	$(NVCC) $(NVCC_FLAGS) -c src/lattice.cu -o build/lattice.o
 
+build/cuda_utils.o: src/cuda_utils.cu include/cuda_utils.cuh
+	$(NVCC) $(NVCC_FLAGS) -c src/cuda_utils.cu -o build/cuda_utils.o
+
+build/observables.o: src/observables.cu include/observables.cuh include/cuda_utils.cuh include/lattice.cuh
+	$(NVCC) $(NVCC_FLAGS) -c src/observables.cu -o build/observables.o
+
 build/io.o: src/io.cpp include/io.h
 	$(CXX) $(CXX_FLAGS) -c src/io.cpp -o build/io.o
 
@@ -46,7 +52,7 @@ build/main.o: src/main.cpp include/lattice.cuh include/io.h include/cuda_utils.c
 	$(CXX) $(CXX_FLAGS) -c src/main.cpp -o build/main.o
 
 # Single step main compilation
-build/main_single_step.o: src/main_single_step.cpp include/lattice.cuh include/io.h include/cuda_utils.cuh
+build/main_single_step.o: src/main_single_step.cpp include/lattice.cuh include/io.h include/cuda_utils.cuh include/observables.cuh
 	$(CXX) $(CXX_FLAGS) -c src/main_single_step.cpp -o build/main_single_step.o
 
 # Put toghether all the intermidiate object files

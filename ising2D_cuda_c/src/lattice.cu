@@ -112,12 +112,18 @@ __global__ void mc_step(int *d_lattice, curandState *d_states, unsigned int colo
 // ==============================
 
 // Wrap function to allocate and manage the memory
-void allocate_system(IsingSystem &sys, int L, float T){
+void allocate_system(IsingSystem &sys, int L, float T, int L_max=128){
     sys.L = L;
     sys.T = T;
     sys.N = L * L;
     sys.lattice_mem_size = L * L * sizeof(int);
     sys.states_mem_size = L * L * sizeof(curandState);
+
+    // The number of blocks for the reduction of energies and magnetizations is not fixed
+    // => compute the maximum size and initializr the array with it
+    int max_grid_x = (L_max + THREADS_PER_BLOCK_X - 1) / THREADS_PER_BLOCK_X;
+    int max_grid_y = (L_max + THREADS_PER_BLOCK_Y - 1) / THREADS_PER_BLOCK_Y;
+    int max_blocks = max_grid_x * max_grid_y;
 
     sys.h_lattice = (int *)malloc(sys.lattice_mem_size);
     if (sys.h_lattice == NULL) {
@@ -131,10 +137,25 @@ void allocate_system(IsingSystem &sys, int L, float T){
         exit(EXIT_FAILURE);
     }
 
+    sys.h_total_energy = (float *)malloc(sizeof(float));
+    if (sys.h_total_energy == NULL) {
+        fprintf(stderr, "Host malloc failed\n");
+        exit(EXIT_FAILURE);
+    }
+
+    sys.h_total_magnetization = (float *)malloc(sizeof(float));
+    if (sys.h_total_magnetization == NULL) {
+        fprintf(stderr, "Host malloc failed\n");
+        exit(EXIT_FAILURE);
+    }
+
     cudaCheckError(cudaMalloc((void **)&sys.d_lattice, sys.lattice_mem_size));
     cudaCheckError(cudaMalloc((void **)&sys.d_rnd_state, sys.states_mem_size));
     cudaCheckError(cudaMalloc((void **)&sys.d_flip_count, sizeof(int)));
-
+    cudaCheckError(cudaMalloc((void **)&sys.d_block_energies, max_blocks * sizeof(int)));
+    cudaCheckError(cudaMalloc((void **)&sys.d_block_magnetizations, max_blocks * sizeof(int)));
+    cudaCheckError(cudaMalloc((void **)&sys.d_total_energy, sizeof(float)));
+    cudaCheckError(cudaMalloc((void **)&sys.d_total_magnetization, sizeof(float)));
 }
 
 // Wrap function to free the memory
@@ -144,6 +165,10 @@ void free_system(IsingSystem &sys) {
     cudaCheckError(cudaFree(sys.d_lattice));
     cudaCheckError(cudaFree(sys.d_rnd_state));
     cudaCheckError(cudaFree(sys.d_flip_count));
+    cudaCheckError(cudaFree(sys.d_block_energies));
+    cudaCheckError(cudaFree(sys.d_block_magnetizations));
+    cudaCheckError(cudaFree(sys.d_total_energy));
+    cudaCheckError(cudaFree(sys.d_total_magnetization));
 }
 
 // Wrap function to do the initialization on the gpu and measure execution time
@@ -186,7 +211,7 @@ float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed) {
     // Compute a single step with the "chess" trick
     cudaCheckError(cudaEventRecord(start));
     mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 0, sys.L, beta, sys.d_flip_count);
-    mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 0, sys.L, beta, sys.d_flip_count);
+    mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 1, sys.L, beta, sys.d_flip_count);
     cudaCheckError(cudaGetLastError());
     cudaCheckError(cudaEventRecord(stop));
     cudaCheckError(cudaEventSynchronize(stop));

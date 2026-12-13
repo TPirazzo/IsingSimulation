@@ -18,7 +18,12 @@ struct IsingSystem {
     int *d_lattice;     // Pointer to lattice on the device
     int *h_flip_count;  // Pointer to the variable to retrieve the correspondent variable from the device
     int *d_flip_count;  // Pointer to the variable to count the number of flips per step
-    int *d_energy;      // Pointer to the variable to compute the lattice energy
+    int *d_block_energies;      // Pointer to the array to compute the lattice energy
+    float *d_total_energy;      // Pointer to the final energy result after final reduction
+    float *h_total_energy;
+    int* d_block_magnetizations;
+    float* d_total_magnetization;
+    float* h_total_magnetization;
     size_t lattice_mem_size;     // Lattice memory size 
     size_t states_mem_size;      // Random states memory size
 
@@ -27,7 +32,7 @@ struct IsingSystem {
 };
 
 // Wrap functions for memory managment
-void allocate_system(IsingSystem &sys, int L, float T);
+void allocate_system(IsingSystem &sys, int L, float T, int L_max);
 void free_system(IsingSystem &sys);
 
 // Wrap functions for initializations (return the execution time in ms)

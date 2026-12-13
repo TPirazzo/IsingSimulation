@@ -15,3 +15,16 @@ inline void gpuAssert(cudaError_t code, const char *file, int line, bool abort=t
         if (abort) exit(code);
     }
 }
+
+// Function to compute the best number of threads to lunch the reduction kernel
+inline int get_optimal_threads(int num_blocks) {
+    int threads = 32; // Minimum = 1 warp (32 thread)
+    
+    // Smaller power of two bigger than the number of blocks
+    while (threads < num_blocks && threads < 1024) {
+        threads <<= 1; // Moltiplica per 2
+    }
+    
+    return threads;
+}
+

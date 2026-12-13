@@ -1,33 +1,43 @@
 #include "lattice.cuh"
 #include "cuda_utils.cuh"
 #include "observables.cuh"
+#include "cuda_utils.cuh"
 #include <iostream>
 
 // ==============================
 //      Kernels definition
 // ==============================
-//__global__ void compute_magnetization(int *d_lattice, double *d_magnetization, int lattice_linear_size){
+__global__ void compute_magnetization(int* d_lattice, int* d_block_magnetizations, int lattice_linear_size) {
+    
+    __shared__ int mag_block[1024];
 
-    // Define the global index
-    /*
     int col = blockIdx.x * blockDim.x + threadIdx.x;
     int row = blockIdx.y * blockDim.y + threadIdx.y;
+    int thread = threadIdx.y * blockDim.x + threadIdx.x;
 
-    if (row < lattice_linear_size && col < lattice_linear_size) {
-
-        // Set the global thread index
-        int idx = row * lattice_linear_size + col;
-
-        for (int r=0; r < lattice_linear_size; r++){
-            for (int k=0; k < lattice_linear_size; k++){
-                row_sum += d_lattice[k*col+r];
-            }
-            tot_sum += row_sum;
-        }
+    int local_spin = 0;
+    int l = lattice_linear_size;
+    if (row < l && col < l) {
+        local_spin = d_lattice[row * l + col]; //<- access to global memory
     }
 
+    mag_block[thread] = local_spin;
+    __syncthreads();
+
+    int block_size = blockDim.x * blockDim.y;
+    for (int stride = block_size / 2; stride > 0; stride >>= 1) {
+        if (thread < stride) {
+            mag_block[thread] += mag_block[thread + stride];
+        }
+        __syncthreads();
+    }
+
+    if (thread == 0) {
+        int block_id = blockIdx.y * gridDim.x + blockIdx.x;
+        d_block_magnetizations[block_id] = mag_block[0];
+    }
 }
-*/
+
 
 __global__ void compute_energy(int *d_lattice, int *d_energy, int lattice_linear_size){
 
@@ -49,7 +59,7 @@ __global__ void compute_energy(int *d_lattice, int *d_energy, int lattice_linear
 
         // Row-major layout -> faster memory access 
         int idx = row * l + col;
-        int spin = d_lattice[idx];
+        int spin = d_lattice[idx]; //<- global memory access
 
         // Neighbors with periodic boundary conditions:
         // Compute only the right and the down neighbours indexes to avoid 
@@ -58,8 +68,8 @@ __global__ void compute_energy(int *d_lattice, int *d_energy, int lattice_linear
         int down  = ( row == l-1 )  ? 0   : row + 1;
         
         // Compute the single contribution
-        int right_spin = d_lattice[row * l + right];
-        int down_spin = d_lattice[down * l + col];
+        int right_spin = d_lattice[row * l + right]; //<- global memory access
+        int down_spin = d_lattice[down * l + col]; //<- global memory access
         local_energy = -spin * (right_spin + down_spin);
     }
 
@@ -82,9 +92,44 @@ __global__ void compute_energy(int *d_lattice, int *d_energy, int lattice_linear
 
     // The first thread in the block writes the result of this block to the uutput array
     if (thread == 0) {
-        atomicAdd(d_energy, (int)energy_block[0]);
+        int block_id = blockIdx.y * gridDim.x + blockIdx.x;
+        d_energy[block_id] = energy_block[0];
     }
 
+}
+
+// Kernel to perform parallel reduction over blocks
+__global__ void reduce_blocks(int* d_block_energies, float* d_total_energy, int num_blocks, float J = 1.0) {
+
+    /*
+    ATT! -> This kernel must to be lunched on a single block with a number of threads
+    that is a power of two
+    */
+
+    // Shared variable
+    __shared__ int sdata[1024];
+
+    // Thread index within the block
+    int thread = threadIdx.x;
+    
+    // Grid-stride loop
+    int par_sum = 0;
+    for (int i = thread; i < num_blocks; i += blockDim.x) {
+        par_sum += d_block_energies[i]; //<- access to the global memory
+    }
+    sdata[thread] = par_sum;
+    __syncthreads();
+
+    for (int stride = blockDim.x / 2; stride > 0; stride >>= 1) {
+        if (thread < stride) {
+            sdata[thread] += sdata[thread + stride];
+        }
+        __syncthreads();
+    }
+
+    if (thread == 0) {
+        *d_total_energy = J * sdata[0];
+    }
 }
 
 // ==============================
@@ -92,13 +137,16 @@ __global__ void compute_energy(int *d_lattice, int *d_energy, int lattice_linear
 // ==============================
 
 // wrap function for the energy computation kernel
-void compute_energy_gpu(IsingSystem &sys) {
+EnergyResult compute_energy_gpu(IsingSystem &sys) {
+
+    EnergyResult res;
     
     dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
     dim3 gridDim((sys.L + blockDim.x - 1) / blockDim.x,
                  (sys.L + blockDim.y - 1) / blockDim.y);
 
     int block_size = blockDim.x * blockDim.y;
+    int num_blocks = gridDim.x * gridDim.y;
 
     // Check the maximum (1024) and minimum size (> 0) for each reduction block
     if (block_size <= 0 || block_size > 1024) {
@@ -114,24 +162,104 @@ void compute_energy_gpu(IsingSystem &sys) {
         std::exit(EXIT_FAILURE);
     }
 
-    // Azzera l'accumulatore su GPU prima di atomicAdd
-    cudaCheckError(cudaMemset(sys.d_energy, 0, sizeof(int)));
+    // Azzera l'accumulatore su GPU prima di atomicAdd (non doc=vrebbe servire)
+    // cudaCheckError(cudaMemset(sys.d_block_energies, 0, num_blocks*sizeof(int)));
 
     cudaEvent_t start, stop;
+    float energy_computation_time = 0.0f;
+    float reduction_time = 0.0f;
     cudaCheckError(cudaEventCreate(&start));
     cudaCheckError(cudaEventCreate(&stop));
-
     cudaCheckError(cudaEventRecord(start));
 
-    // Se i controlli passano, lancia il kernel
-    compute_energy<<<gridDim, blockDim>>>(sys.d_lattice, sys.d_energy, sys.L);
-    cudaCheckError(cudaGetLastError()); // Controlla errori di lancio del kernel
+    // Lunch the kernel for the energy computation per block
+    compute_energy<<<gridDim, blockDim>>>(sys.d_lattice, sys.d_block_energies, sys.L);
     cudaCheckError(cudaEventRecord(stop));
-
     cudaCheckError(cudaEventSynchronize(stop));
-    float milliseconds = 0;
-    cudaCheckError(cudaEventElapsedTime(&milliseconds, start, stop));
+    cudaEventElapsedTime(&energy_computation_time, start, stop);
+    res.execution_time = energy_computation_time;
 
+    // Reduction phase
+    cudaCheckError(cudaEventRecord(start));
+    int N_red_threads = get_optimal_threads(num_blocks);
+    reduce_blocks<<<1, N_red_threads>>>(sys.d_block_energies, sys.d_total_energy, num_blocks);
+    cudaCheckError(cudaEventRecord(stop));
+    cudaCheckError(cudaEventSynchronize(stop));
+    cudaCheckError(cudaEventElapsedTime(&reduction_time, start, stop));
+    res.red_time = reduction_time;
+
+    // Controllo errori di lancio dopo i kernel
+    cudaCheckError(cudaGetLastError());
+
+    // Copy the energy from the GPU to the host
+    cudaCheckError(cudaMemcpy(&res.total_energy, sys.d_total_energy, sizeof(float), cudaMemcpyDeviceToHost));
+
+    // Destroy the cuda events
     cudaCheckError(cudaEventDestroy(start));
     cudaCheckError(cudaEventDestroy(stop));
+
+    return res;
+}
+
+
+// wrap function for the energy computation kernel
+MagnetizationResult compute_magnetization_gpu(IsingSystem &sys){
+
+    MagnetizationResult res;
+    
+    dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
+    dim3 gridDim((sys.L + blockDim.x - 1) / blockDim.x,
+                 (sys.L + blockDim.y - 1) / blockDim.y);
+
+    int block_size = blockDim.x * blockDim.y;
+    int num_blocks = gridDim.x * gridDim.y;
+
+    // Check the maximum (1024) and minimum size (> 0) for each reduction block
+    if (block_size <= 0 || block_size > 1024) {
+        std::cerr << "Error: block_size (" << block_size 
+                  << ") the reduction block size must be between 1 and 1024." << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
+
+    // Check that the block size is a power of 2
+    if ((block_size & (block_size - 1)) != 0) {
+        std::cerr << "Error: block_size (" << block_size 
+                  << ") must be a power of 2." << std::endl;
+        std::exit(EXIT_FAILURE);
+    }
+
+    cudaEvent_t start, stop;
+    float magnetization_computation_time = 0.0f;
+    float reduction_time = 0.0f;
+    cudaCheckError(cudaEventCreate(&start));
+    cudaCheckError(cudaEventCreate(&stop));
+    cudaCheckError(cudaEventRecord(start));
+
+    // Lunch the kernel for the M computation per block
+    compute_magnetization<<<gridDim, blockDim>>>(sys.d_lattice, sys.d_block_magnetizations, sys.L);
+    cudaCheckError(cudaEventRecord(stop));
+    cudaCheckError(cudaEventSynchronize(stop));
+    cudaEventElapsedTime(&magnetization_computation_time, start, stop);
+    res.execution_time = magnetization_computation_time;
+
+    // Reduction phase
+    cudaCheckError(cudaEventRecord(start));
+    int N_red_threads = get_optimal_threads(num_blocks);
+    reduce_blocks<<<1, N_red_threads>>>(sys.d_block_magnetizations, sys.d_total_magnetization, num_blocks);
+    cudaCheckError(cudaEventRecord(stop));
+    cudaCheckError(cudaEventSynchronize(stop));
+    cudaCheckError(cudaEventElapsedTime(&reduction_time, start, stop));
+    res.red_time = reduction_time;
+
+    // Controllo errori di lancio dopo i kernel
+    cudaCheckError(cudaGetLastError());
+
+    // Copy the energy from the GPU to the host
+    cudaCheckError(cudaMemcpy(&res.total_magnetization, sys.d_total_magnetization, sizeof(float), cudaMemcpyDeviceToHost));
+
+    // Destroy the cuda events
+    cudaCheckError(cudaEventDestroy(start));
+    cudaCheckError(cudaEventDestroy(stop));
+
+    return res;
 }
