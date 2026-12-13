@@ -72,10 +72,10 @@ void header_log(const std::string& log_filename, const IsingSystem& system){
         std::cerr << "Error in the opening of the log file: " << log_filename << "\n";
         return;
     }
-    log_file << "===========================" << "\n";
+    log_file << "=================================" << "\n";
     log_file << " LOG FILE - " << buffer << "\n";
-    log_file << "===========================" << "\n" << "\n";
-    log_file << "SYSTEM PARAMETERS" << "\n" << "\n";
+    log_file << "=================================" << "\n" << "\n";
+    log_file << "SYSTEM PARAMETERS AND INITIALIZATION" << "\n" << "\n";
     log_file << "Linear size of the simulated system: " << system.L << "\n";
     log_file << "Temperature: " << system.T << "\n";
     log_file << "Memory size of the lattice: " << system.lattice_mem_size << "\n";

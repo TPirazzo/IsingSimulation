@@ -5,7 +5,7 @@
 
 #define THREADS_PER_BLOCK_X 16
 #define THREADS_PER_BLOCK_Y 16
-#define RANDOM_SEED 42
+#define RANDOM_SEED 40
 
 // Macro to control CUDA errors
 #define cudaCheckError(ans) { gpuAssert((ans), __FILE__, __LINE__); }
