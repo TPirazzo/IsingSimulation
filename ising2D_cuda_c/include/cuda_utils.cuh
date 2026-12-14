@@ -28,3 +28,13 @@ inline int get_optimal_threads(int num_blocks) {
     return threads;
 }
 
+// Function to check if all the elements of two arrays are equal
+inline bool consistency_check_arrays(const int* a, const int* b, int n) {
+    for (int i = 0; i < n; i++) {
+        if (a[i] != b[i]) {
+            return false; 
+        }
+    }
+    return true; 
+}
+

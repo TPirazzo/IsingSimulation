@@ -173,6 +173,8 @@ void free_system(IsingSystem &sys) {
 
 // Wrap function to do the initialization on the gpu and measure execution time
 float init_hot_gpu(IsingSystem &sys, unsigned long long seed) {
+
+    // Grid
     dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
     dim3 gridDim((sys.L + blockDim.x - 1) / blockDim.x,
                  (sys.L + blockDim.y - 1) / blockDim.y);

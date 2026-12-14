@@ -3,6 +3,7 @@
 #include "observables.cuh"
 #include "cuda_utils.cuh"
 #include <iostream>
+#include <chrono>
 
 // ==============================
 //      Kernels definition
@@ -263,3 +264,83 @@ MagnetizationResult compute_magnetization_gpu(IsingSystem &sys){
 
     return res;
 }
+
+//==========================
+//      CPU functions 
+//==========================
+
+EnergyResult compute_energy_cpu(IsingSystem &sys){
+
+    // Start the timer
+    auto start = std::chrono::high_resolution_clock::now();
+
+
+    // Linear size of the lattice
+    int L = sys.L;
+
+    // Variables for the final result
+    int latt_energy = 0;
+    EnergyResult res;
+    res.red_time = 0;
+
+    for (int i=0; i<L; i++){
+        for(int j=0; j<L; j++){
+
+            // Retrive the value of the site
+            int spin = sys.h_lattice[(i*L) + j];
+
+            // Solenoid boundary conditions
+            // int up = ((i-1+L) % L)*L + j;
+            // int left = (i*L) + ((j-1+L) % L);
+            int down = ((i+1) % L)*L + j;
+            int right = (i*L) + ((j+1) % L);
+
+            // Sum the contributes
+            int local_energy = -spin * (sys.h_lattice[right]+
+                                        sys.h_lattice[down]);
+            
+            latt_energy += local_energy;
+
+        }
+    }
+
+    // Stop the timer
+    auto stop = std::chrono::high_resolution_clock::now();
+
+    // Store results
+    res.execution_time = std::chrono::duration<float, std::milli>(stop - start).count();
+    res.total_energy = latt_energy;
+    return res;
+}
+
+MagnetizationResult compute_magnetization_cpu(IsingSystem &sys){
+    // Start the timer
+    auto start = std::chrono::high_resolution_clock::now();
+
+
+    // Linear size of the lattice
+    int L = sys.L;
+
+    // Variables for the final result
+    int latt_mag = 0;
+    MagnetizationResult res;
+    res.red_time = 0;
+
+    for (int i=0; i<L; i++){
+        for(int j=0; j<L; j++){
+
+            // Retrive the value of the site and sum up
+            latt_mag += sys.h_lattice[(i*L) + j];
+
+        }
+    }
+
+    // Stop the timer
+    auto stop = std::chrono::high_resolution_clock::now();
+
+    // Store results
+    res.execution_time = std::chrono::duration<float, std::milli>(stop - start).count();
+    res.total_magnetization = latt_mag;
+    return res;
+}
+

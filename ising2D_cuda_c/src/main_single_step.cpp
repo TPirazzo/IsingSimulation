@@ -24,14 +24,14 @@ int main() {
     float time_gpu = mc_step_gpu(sys, beta, RANDOM_SEED);
     printf("Time for a hot initialization of the lattice on GPU: %f ms\n", time_gpu);
     append_log(log_path, "GPU lattice initialization (ms): " + std::to_string(time_gpu));
-    sync_lattice_to_host(sys);
+    sync_lattice_to_host(sys); // -> From this point d_lattice == h_lattice
     write_lattice_pgm("data/one_step_lattice.pgm", sys.h_lattice, sys.L, 10, 255);
     printf("PGM images created in the data/ directory!\n");
 
-    // Compute E and M
-    EnergyResult energy_res = compute_energy_gpu(sys);
+    // Compute E and M with the GPU
     append_log(log_path, "OBSERVABLES");
-    
+
+    EnergyResult energy_res = compute_energy_gpu(sys);
     printf("Time for E computation of the lattice on GPU: %f ms\n", energy_res.execution_time);
     append_log(log_path, "Time for E computation of the lattice on GPU (ms): " + std::to_string(energy_res.execution_time));
     printf("Time for E reduction on GPU: %f ms\n", energy_res.red_time);
@@ -47,8 +47,28 @@ int main() {
     printf("E: %f \n", energy_res.total_energy);
     printf("M: %f \n", magnetization_res.total_magnetization);
 
-    //...write the CPU version of the kernels to compute E and M...
+    // Compute E and M with the CPU
+    EnergyResult energy_res_cpu = compute_energy_cpu(sys);
+    MagnetizationResult magnetization_res_cpu = compute_magnetization_cpu(sys);
 
+    // Consistency check
+    if (energy_res.total_energy == energy_res_cpu.total_energy){
+        printf("Consistency check on E: OK \n");
+    }else{
+        printf("Consistency check on E: FAILED \n");
+        printf("E gpu: %f \n", energy_res.total_energy);
+        printf("E cpu: %f \n", energy_res_cpu.total_energy);
+    }
+
+    if (magnetization_res.total_magnetization == magnetization_res_cpu.total_magnetization){
+        printf("Consistency check on M: OK \n");
+    }else{
+        printf("Consistency check on M: FAILED \n");
+        printf("M gpu: %f \n", magnetization_res.total_magnetization);
+        printf("M cpu: %f \n", magnetization_res_cpu.total_magnetization);
+    }
+
+    // Garbage collecting
     free_system(sys);
     return 0;
 }
