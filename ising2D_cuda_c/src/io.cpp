@@ -1,5 +1,6 @@
 #include "io.h"
 #include "lattice.cuh"
+#include "observables.cuh"
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -93,4 +94,28 @@ void append_log(const std::string& log_filename, const std::string& message) {
         return;
     }
     log_file << message << "\n";
+}
+
+// Function to save the results in an external file
+std::ofstream init_results_csv(std::string& data_filename) {
+
+    std::ofstream file(data_filename);
+    if (!file.is_open()) {
+        std::cerr << "Error in the opening of the CSV file: " << data_filename << "\n";
+        return file;
+    }
+ 
+    // CSV header
+    file << "energy,magnetization,t_single_step_ms,t_e_gpu_ms,t_magn_gpu_ms,t_e_cpu_ms,t_magn_cpu_ms\n";
+
+    // Return de ofstream object
+    return file;
+}
+
+// Add a new line with the results in the CSV file
+void save_result_csv(std::ofstream& data_filename, float t_mc, EnergyResult E_gpu, MagnetizationResult M_gpu, EnergyResult E_cpu, MagnetizationResult M_cpu){
+
+    data_filename << E_gpu.total_energy << "," << M_gpu.total_magnetization << "," << t_mc << ","
+         << E_gpu.execution_time + E_gpu.red_time << "," << M_gpu.execution_time + M_gpu.red_time << ","
+         << E_cpu.execution_time + E_cpu.red_time << "," << M_cpu.execution_time + M_cpu.red_time << "\n";
 }

@@ -8,8 +8,8 @@
 int main() {
 
     srand(RANDOM_SEED);
-    int L = 64;
-    int L_max = 128;
+    int L = 128;
+    int L_max = 1024;
     float beta = 0.5;
 
     // Here we call the wrap functions -> no cuda syntax
@@ -29,7 +29,7 @@ int main() {
     printf("PGM images created in the data/ directory!\n");
 
     // Compute E and M with the GPU
-    append_log(log_path, "OBSERVABLES");
+    append_log(log_path, "OBSERVABLES\n");
 
     EnergyResult energy_res = compute_energy_gpu(sys);
     printf("Time for E computation of the lattice on GPU: %f ms\n", energy_res.execution_time);
@@ -49,7 +49,12 @@ int main() {
 
     // Compute E and M with the CPU
     EnergyResult energy_res_cpu = compute_energy_cpu(sys);
+    printf("Time for E computation of the lattice on PU: %f ms\n", energy_res_cpu.execution_time);
+    append_log(log_path, "Time for E computation of the lattice on CPU (ms): " + std::to_string(energy_res_cpu.execution_time));
+
     MagnetizationResult magnetization_res_cpu = compute_magnetization_cpu(sys);
+    printf("Time for the total M computation of the lattice on CPU: %f ms\n", magnetization_res_cpu.execution_time);
+    append_log(log_path, "Time for the total M computation of the lattice on CPU: " + std::to_string(magnetization_res_cpu.execution_time));
 
     // Consistency check
     if (energy_res.total_energy == energy_res_cpu.total_energy){
