@@ -1,6 +1,5 @@
 #include "io.h"
 #include "lattice.cuh"
-#include "observables.cuh"
 #include <cstdio>
 #include <fstream>
 #include <iostream>
@@ -54,7 +53,7 @@ void write_lattice_pgm(const char *filename, const int *lattice, int lattice_lin
     fclose(file);  // Close the file
 }
 
-void header_log(const std::string& log_filename, const IsingSystem& system){
+std::ofstream header_log(const std::string& log_filename, const IsingSystem& system){
 
     // Retrive the date from the OS
     time_t rawtime;
@@ -71,7 +70,7 @@ void header_log(const std::string& log_filename, const IsingSystem& system){
     std::ofstream log_file(log_filename, std::ios::trunc);
     if (!log_file.is_open()) {
         std::cerr << "Error in the opening of the log file: " << log_filename << "\n";
-        return;
+        return log_file;
     }
     log_file << "=================================" << "\n";
     log_file << " LOG FILE - " << buffer << "\n";
@@ -81,19 +80,18 @@ void header_log(const std::string& log_filename, const IsingSystem& system){
     log_file << "Temperature: " << system.T << "\n";
     log_file << "Memory size of the lattice: " << system.lattice_mem_size << "\n";
 
-    
+    return log_file;
 }
 
 // append the message at the end of the logfile
-void append_log(const std::string& log_filename, const std::string& message) {
+void append_log(std::ofstream& log_stream,  const std::string& message) {
     
-    // std::ios::app -> add the message at the end of the file
-    std::ofstream log_file(log_filename, std::ios::app);
-    if (!log_file.is_open()) {
-        std::cerr << "Error in the opening of the log file: " << log_filename << "\n";
+    // Check if the log file is open
+    if (!log_stream.is_open()) {
+        std::cerr << "Error in the opening of the log file in order to append a new row!" << "\n";
         return;
     }
-    log_file << message << "\n";
+    log_stream << message << "\n";
 }
 
 // Function to save the results in an external file
@@ -108,14 +106,14 @@ std::ofstream init_results_csv(std::string& data_filename) {
     // CSV header
     file << "energy,magnetization,t_single_step_ms,t_e_gpu_ms,t_magn_gpu_ms,t_e_cpu_ms,t_magn_cpu_ms\n";
 
-    // Return de ofstream object
+    // Return the ofstream object
     return file;
 }
 
 // Add a new line with the results in the CSV file
-void save_result_csv(std::ofstream& data_filename, float t_mc, EnergyResult E_gpu, MagnetizationResult M_gpu, EnergyResult E_cpu, MagnetizationResult M_cpu){
+void save_result_csv(std::ofstream& data_filestream, float t_mc, EnergyResult E_gpu, MagnetizationResult M_gpu, EnergyResult E_cpu, MagnetizationResult M_cpu){
 
-    data_filename << E_gpu.total_energy << "," << M_gpu.total_magnetization << "," << t_mc << ","
+    data_filestream << E_gpu.total_energy << "," << M_gpu.total_magnetization << "," << t_mc << ","
          << E_gpu.execution_time + E_gpu.red_time << "," << M_gpu.execution_time + M_gpu.red_time << ","
          << E_cpu.execution_time + E_cpu.red_time << "," << M_cpu.execution_time + M_cpu.red_time << "\n";
 }
