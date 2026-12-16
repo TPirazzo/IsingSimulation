@@ -15,7 +15,7 @@ int main() {
 
     // Iterate over the lattice size
     int L_max = 1024;
-    int size[] = {100, 200, 300};
+    int size[] = {100, 200, 300, 400, 500, 600, 700, 800, 900, 1000};
     
     for(int L : size){
 
@@ -26,7 +26,7 @@ int main() {
         std::string data_file_path = "data/data_" + std::to_string(L) + ".csv";
         std::ofstream data_file_stream = init_results_csv(data_file_path);
 
-        for(int it = 0; it < 3; it++){
+        for(int it = 0; it < 10; it++){
 
             // Debugging
             printf("Starting iteration %d\n", it);
@@ -102,7 +102,7 @@ int main() {
             free_system(sys);
 
             // Close the csv file at the end of the last iteration
-            if (it==2){
+            if (it==9){
                 if (data_file_stream.is_open()) {
                     printf("Close the CSV file.\n");
                     data_file_stream.close(); 
