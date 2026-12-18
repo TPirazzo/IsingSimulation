@@ -1,3 +1,4 @@
+#include <iostream>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -8,13 +9,42 @@
 #include "io.h"
 
 // Here we call the wrap functions -> no cuda syntax
-int main() {
+int main(int argc, char* argv[]) {
 
+    // Default parameters for the simulation
     srand(RANDOM_SEED);
     int L = 128;
     int L_max = 1024;
     float beta = 0.5;
     int mc_steps_num = 100;
+
+    // We can lunch the simulation also with different parameters
+    if (argc > 1) {
+        beta = std::atof(argv[1]); // read the first argument as a float (use std::atoi for int)
+    } else {
+        std::cout << "Insert the value of beta (1/T): ";
+        std::cin >> beta;
+    }
+
+    if (argc > 2) {
+        L = std::atoi(argv[2]); // read the first argument as a float (use std::atoi for int)
+    } else {
+        std::cout << "Insert the lattice linear size L: ";
+        std::cin >> L;
+    }
+
+    if (argc > 3) {
+        mc_steps_num = std::atoi(argv[3]); // read the first argument as a float (use std::atoi for int)
+    } else {
+        std::cout << "Insert the number of steps to simulate: ";
+        std::cin >> mc_steps_num;
+    }
+
+    std::cout << "Running with beta = " << beta 
+              << ", L = " << L 
+              << ", steps = " << mc_steps_num << std::endl;
+
+
 
     // System initialization
     IsingSystem sys;
