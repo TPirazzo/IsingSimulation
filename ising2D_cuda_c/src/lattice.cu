@@ -7,7 +7,7 @@
 // ==============================
 //      Kernels definition
 // ==============================
-__global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_states, int lattice_linear_size, unsigned long long seed) {
+__global__ void lattice_initialization_kernel(int *d_lattice, curandStatePhilox4_32_10_t *d_states, int lattice_linear_size, unsigned long long seed) {
 
     // Define the global index
     int col = blockIdx.x * blockDim.x + threadIdx.x;
@@ -16,12 +16,12 @@ __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_sta
     if (row < lattice_linear_size && col < lattice_linear_size) {
         int idx = row * lattice_linear_size + col;
 
-        curandState local_state;
+        curandStatePhilox4_32_10_t local_state;
         // PRIMA (lentissimo: fa idx * 2^67 salti matematici):
         // curand_init(seed, idx, 0, &local_state);
 
         // DOPO (istantaneo: < 0.2 ms anche su reticoli 4096x4096):
-        curand_init(seed + idx, 0, 0, &local_state);
+        curand_init(seed, idx, 0, &local_state);
 
         float r = curand_uniform(&local_state);
         d_lattice[idx] = (r < 0.5f) ? -1 : 1;
@@ -32,7 +32,7 @@ __global__ void lattice_initialization_kernel(int *d_lattice, curandState *d_sta
 }
 
 // Chess trick! -> update separatly the "odd_spins" and the "even_spins" -> color = 0 (even); color = 1 (odd);
-__global__ void mc_step(int *d_lattice, curandState *d_states, unsigned int color, int lattice_linear_size, float beta, int* d_flip_count){
+__global__ void mc_step(int *d_lattice, curandStatePhilox4_32_10_t *d_states, unsigned int color, int lattice_linear_size, float beta, int* d_flip_count){
 
     // Define a variable shared by all the threads in a block to count the flipped spins
     __shared__ int block_flips;
@@ -62,7 +62,7 @@ __global__ void mc_step(int *d_lattice, curandState *d_states, unsigned int colo
             int idx = row * l + col;
 
             // Retrive the random state
-            curandState local_state = d_states[idx];
+            curandStatePhilox4_32_10_t local_state = d_states[idx];
 
             // Instatiate useful local variables
             float Delta_E;
@@ -121,7 +121,7 @@ void allocate_system(IsingSystem &sys, int L, float T, int L_max=128){
     sys.T = T;
     sys.N = L * L;
     sys.lattice_mem_size = L * L * sizeof(int);
-    sys.states_mem_size = L * L * sizeof(curandState);
+    sys.states_mem_size = L * L * sizeof(curandStatePhilox4_32_10_t);
 
     // The number of blocks for the reduction of energies and magnetizations is not fixed
     // => compute the maximum size and initializr the array with it
@@ -176,7 +176,8 @@ void free_system(IsingSystem &sys) {
 }
 
 // Wrap function to do the initialization on the gpu and measure execution time
-float init_hot_gpu(IsingSystem &sys, unsigned long long seed) {
+template <bool MeasureTime>
+float init_hot_gpu(IsingSystem &sys, unsigned long long seed){
 
     // Grid
     dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
@@ -184,51 +185,90 @@ float init_hot_gpu(IsingSystem &sys, unsigned long long seed) {
                  (sys.L + blockDim.y - 1) / blockDim.y);
 
     cudaEvent_t start, stop;
-    cudaCheckError(cudaEventCreate(&start));
-    cudaCheckError(cudaEventCreate(&stop));
 
-    cudaCheckError(cudaEventRecord(start));
+    if (MeasureTime){
+        cudaCheckError(cudaEventCreate(&start));
+        cudaCheckError(cudaEventCreate(&stop));
+        cudaCheckError(cudaEventRecord(start));
+    }
+
     lattice_initialization_kernel<<<gridDim, blockDim>>>(sys.d_lattice, sys.d_rnd_state, sys.L, seed);
-    cudaCheckError(cudaGetLastError());
-    cudaCheckError(cudaEventRecord(stop));
-    cudaCheckError(cudaEventSynchronize(stop));
+    
+    if (MeasureTime){
+        cudaCheckError(cudaGetLastError());
+        cudaCheckError(cudaEventRecord(stop));
+        cudaCheckError(cudaEventSynchronize(stop));
 
-    float elapsed_ms = 0.0f;
-    cudaCheckError(cudaEventElapsedTime(&elapsed_ms, start, stop));
+        // Compute execution time
+        float elapsed_ms = 0.0f;
+        cudaCheckError(cudaEventElapsedTime(&elapsed_ms, start, stop));
 
-    cudaCheckError(cudaEventDestroy(start));
-    cudaCheckError(cudaEventDestroy(stop));
-    return elapsed_ms;
+        // Remove the cuda Events objects
+        cudaCheckError(cudaEventDestroy(start));
+        cudaCheckError(cudaEventDestroy(stop));
+
+        // Return the execution time of the single MC step    
+        return elapsed_ms;
+    }
+
+    if (!MeasureTime){
+        return 0.0f;
+    }
 }
 
 // Wrap function to do a single simulation step on the gpu and measure execution time
-float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed) {
+template <bool MeasureTime, bool InitLattice>
+float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed){
+
+    // Grid
     dim3 blockDim(THREADS_PER_BLOCK_X, THREADS_PER_BLOCK_Y);
     dim3 gridDim((sys.L + blockDim.x - 1) / blockDim.x,
                  (sys.L + blockDim.y - 1) / blockDim.y);
 
+    // Declare the ceda events objects
     cudaEvent_t start, stop;
-    cudaCheckError(cudaEventCreate(&start));
-    cudaCheckError(cudaEventCreate(&stop));
+
+    if (MeasureTime){
+        cudaCheckError(cudaEventCreate(&start));
+        cudaCheckError(cudaEventCreate(&stop));
+    }
 
     // Initialize the lattice
+    if (InitLattice){
     lattice_initialization_kernel<<<gridDim, blockDim>>>(sys.d_lattice, sys.d_rnd_state, sys.L, seed);
+    }
+
+    // Start the clock
+    if (MeasureTime){
+        cudaCheckError(cudaEventRecord(start));
+    }
 
     // Compute a single step with the "chess" trick
-    cudaCheckError(cudaEventRecord(start));
     mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 0, sys.L, beta, sys.d_flip_count);
     mc_step <<< gridDim, blockDim >>> (sys.d_lattice, sys.d_rnd_state, 1, sys.L, beta, sys.d_flip_count);
     cudaCheckError(cudaGetLastError());
-    cudaCheckError(cudaEventRecord(stop));
-    cudaCheckError(cudaEventSynchronize(stop));
 
-    // Compute execution time
-    float elapsed_ms = 0.0f;
-    cudaCheckError(cudaEventElapsedTime(&elapsed_ms, start, stop));
+    if (MeasureTime){
+        cudaCheckError(cudaEventRecord(stop));
+        cudaCheckError(cudaEventSynchronize(stop));
 
-    cudaCheckError(cudaEventDestroy(start));
-    cudaCheckError(cudaEventDestroy(stop));
-    return elapsed_ms;
+        // Compute execution time
+        float elapsed_ms = 0.0f;
+        cudaCheckError(cudaEventElapsedTime(&elapsed_ms, start, stop));
+        
+        // Remove the cuda Events objects
+        cudaCheckError(cudaEventDestroy(start));
+        cudaCheckError(cudaEventDestroy(stop));
+        
+        // Return the execution time of the single MC step
+        return elapsed_ms;
+
+    }
+
+    if (!MeasureTime && !InitLattice){
+        return 0.0f;
+    }
+
 }
 
 // Initialization of the lattice on the cpu
@@ -260,3 +300,10 @@ void sync_lattice_to_host(IsingSystem &sys) {
     cudaCheckError(cudaMemcpy(sys.h_lattice, sys.d_lattice, sys.lattice_mem_size, cudaMemcpyDeviceToHost));
     cudaCheckError(cudaMemcpy(sys.h_flip_count, sys.d_flip_count, sizeof(int), cudaMemcpyDeviceToHost));
 }
+
+
+// template functions instantiation
+template float init_hot_gpu<true>(IsingSystem&, unsigned long long);
+template float init_hot_gpu<false>(IsingSystem&, unsigned long long);
+template float mc_step_gpu<true, true>(IsingSystem&, float, unsigned long long);
+template float mc_step_gpu<false, false>(IsingSystem&, float, unsigned long long);

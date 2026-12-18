@@ -20,7 +20,7 @@ int main() {
     std::ofstream log_stream = header_log(log_path, sys);
 
     // Hot initialization on GPU
-    float time_gpu = init_hot_gpu(sys, RANDOM_SEED);
+    float time_gpu = init_hot_gpu<true>(sys, RANDOM_SEED);
     printf("Time for a hot initialization of the lattice on GPU: %f ms\n", time_gpu);
     append_log(log_stream, "GPU execution time (ms): " + std::to_string(time_gpu));
     sync_lattice_to_host(sys);

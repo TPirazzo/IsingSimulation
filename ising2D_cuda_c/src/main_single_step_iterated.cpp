@@ -38,7 +38,7 @@ int main() {
             std::ofstream log_file_stream = header_log(log_path, sys);      
 
             // Hot initialization and single step simulation on GPU 
-            float time_gpu = mc_step_gpu(sys, beta, RANDOM_SEED);
+            float time_gpu = mc_step_gpu<true, true>(sys, beta);
             sync_lattice_to_host(sys); // -> From this point d_lattice == h_lattice
             // Save the pgm image only for the first iteration
             if (it==0){

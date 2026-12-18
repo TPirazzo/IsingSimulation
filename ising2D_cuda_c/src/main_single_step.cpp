@@ -22,7 +22,7 @@ int main() {
     std::ofstream log_stream = header_log(log_path, sys);
 
     // Hot initialization and single step simulation on GPU 
-    float time_gpu = mc_step_gpu(sys, beta, RANDOM_SEED);
+    float time_gpu = mc_step_gpu<true,true>(sys, beta, RANDOM_SEED);
     printf("Time for a hot initialization of the lattice on GPU: %f ms\n", time_gpu);
     append_log(log_stream, "GPU lattice initialization (ms): " + std::to_string(time_gpu));
     sync_lattice_to_host(sys); // -> From this point d_lattice == h_lattice

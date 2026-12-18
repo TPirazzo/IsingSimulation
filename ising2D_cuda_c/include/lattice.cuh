@@ -4,10 +4,12 @@ in the main section
 */
 
 #pragma once // avoid multiple includes 
+#include "cuda_utils.cuh"
+#include <curand_kernel.h>
 
 // Dichiarazione forward: main.cpp non deve includere curand_kernel.h
-struct curandStateXORWOW;
-typedef struct curandStateXORWOW curandState;
+struct curandStatePhilox4_32_10;
+typedef struct curandStatePhilox4_32_10 curandStatePhilox4_32_10_t;
 
 // System attributes
 struct IsingSystem {
@@ -28,7 +30,8 @@ struct IsingSystem {
     size_t states_mem_size;      // Random states memory size
 
     //int8_t* d_spins;    // Pointer to the spins on the GPU
-    curandState* d_rnd_state; // Pointer to the random states for random generator on GPU
+    //curandState* d_rnd_state; // Pointer to the random states for random generator on GPU
+    curandStatePhilox4_32_10_t *d_rnd_state; // Pointer to the random states for random generator on GPU
 };
 
 // Wrap functions for memory managment
@@ -36,10 +39,13 @@ void allocate_system(IsingSystem &sys, int L, float T, int L_max);
 void free_system(IsingSystem &sys);
 
 // Wrap functions for initializations (return the execution time in ms)
+template <bool MeasureTime = false>
 float init_hot_gpu(IsingSystem &sys, unsigned long long seed);
 float init_hot_cpu(IsingSystem &sys);
 float init_cold_cpu(IsingSystem &sys);
-float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed);
+
+template <bool MeasureTime = false, bool InitLattice = false>
+float mc_step_gpu(IsingSystem &sys, float beta, unsigned long long seed=RANDOM_SEED);
 
 // Wrap function for data transmission Device -> Host
 void sync_lattice_to_host(IsingSystem &sys);
