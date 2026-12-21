@@ -7,12 +7,12 @@ in the main section
 #include "cuda_utils.cuh"
 #include <curand_kernel.h>
 
-// Dichiarazione forward: main.cpp non deve includere curand_kernel.h
+// Forward declaration: main.cpp does not have to include curand_kernel.h
 struct curandStatePhilox4_32_10;
 typedef struct curandStatePhilox4_32_10 curandStatePhilox4_32_10_t;
 
 // System attributes
-struct IsingSystem {
+struct IsingSystem{
     int L;              // Linear size of the lattice
     int N;      // Number of spins in the lattice
     float T;            // Temperature
@@ -32,6 +32,30 @@ struct IsingSystem {
     //int8_t* d_spins;    // Pointer to the spins on the GPU
     //curandState* d_rnd_state; // Pointer to the random states for random generator on GPU
     curandStatePhilox4_32_10_t *d_rnd_state; // Pointer to the random states for random generator on GPU
+};
+
+// System attributes structure designed to work with the implemented versions of the kernels
+// to modify while the code is growing
+struct IsingSystem_imp{
+    int L;      // Linear size of the lattice
+    int N;      // Number of spins in the lattice
+    float T;    // Temperature
+
+    int *h_lattice;     // Pointer to lattice on the host
+    int *d_lattice;     // Pointer to lattice on the device
+
+    int *d_even_lattice;    // Pointer to "even" lattice on the device
+    int *d_odd_lattice;     // Pointer to "odd" lattice on the device
+
+    int *d_block_flips; // Pointers to the block result for the observables
+    int *d_block_dE;
+    int *d_block_dM;
+
+    int *h_hist_flips;  // Pointer to the array to retrieve the correspondent variable from the device
+    int *d_hist_flips;  // Pointer to the variable to count the number of flips per step
+    // ...
+    size_t lattice_mem_size;     // Lattice memory size 
+   
 };
 
 // Wrap functions for memory managment
