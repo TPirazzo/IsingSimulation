@@ -34,30 +34,6 @@ struct IsingSystem{
     curandStatePhilox4_32_10_t *d_rnd_state; // Pointer to the random states for random generator on GPU
 };
 
-// System attributes structure designed to work with the implemented versions of the kernels
-// to modify while the code is growing
-struct IsingSystem_imp{
-    int L;      // Linear size of the lattice
-    int N;      // Number of spins in the lattice
-    float T;    // Temperature
-
-    int *h_lattice;     // Pointer to lattice on the host
-    int *d_lattice;     // Pointer to lattice on the device
-
-    int *d_even_lattice;    // Pointer to "even" lattice on the device
-    int *d_odd_lattice;     // Pointer to "odd" lattice on the device
-
-    int *d_block_flips; // Pointers to the block result for the observables
-    int *d_block_dE;
-    int *d_block_dM;
-
-    int *h_hist_flips;  // Pointer to the array to retrieve the correspondent variable from the device
-    int *d_hist_flips;  // Pointer to the variable to count the number of flips per step
-    // ...
-    size_t lattice_mem_size;     // Lattice memory size 
-   
-};
-
 // Wrap functions for memory managment
 void allocate_system(IsingSystem &sys, int L, float T, int L_max);
 void free_system(IsingSystem &sys);

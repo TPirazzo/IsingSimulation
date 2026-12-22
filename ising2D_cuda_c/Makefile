@@ -20,6 +20,7 @@ TARGET1 = build/ising2d_init
 TARGET2 = build/ising_single_step
 TARGET3 = build/ising_single_step_iterated
 TARGET4 = build/ising_multi_step
+TARGET5 = build/ising_imp
 
 
 # Shared object files (used by both executables)
@@ -30,10 +31,11 @@ OBJS1 = $(COMMON_OBJS) build/main.o
 OBJS2 = $(COMMON_OBJS) build/observables.o build/main_single_step.o
 OBJS3 = $(COMMON_OBJS) build/observables.o build/main_single_step_iterated.o
 OBJS4 = $(COMMON_OBJS) build/observables.o build/main_multi_step.o
+OBJS5 = build/split_lattices.o build/io_imp.o build/main_full_simulation.o
 
 
 # First execute TARGET
-all: directories $(TARGET1) $(TARGET2) $(TARGET3) $(TARGET4)
+all: directories $(TARGET1) $(TARGET2) $(TARGET3) $(TARGET4) $(TARGET5)
 
 # -p: if the repo already exist not create others
 directories:
@@ -69,6 +71,16 @@ build/main_single_step_iterated.o: src/main_single_step_iterated.cpp include/lat
 build/main_multi_step.o: src/main_multi_step.cpp include/lattice.cuh include/io.h include/cuda_utils.cuh include/observables.cuh
 	$(CXX) $(CXX_FLAGS) -c src/main_multi_step.cpp -o build/main_multi_step.o
 
+build/split_lattices.o: src/split_lattices.cu include/split_lattices.cuh include/cuda_utils.cuh
+	$(NVCC) $(NVCC_FLAGS) -c src/split_lattices.cu -o build/split_lattices.o
+
+build/io_imp.o: src/io_imp.cpp include/io_imp.h include/split_lattices.cuh
+	$(CXX) $(CXX_FLAGS) -c src/io_imp.cpp -o build/io_imp.o
+
+build/main_full_simulation.o: src/main_full_simulation.cpp include/split_lattices.cuh include/io_imp.h include/cuda_utils.cuh
+	$(CXX) $(CXX_FLAGS) -c src/main_full_simulation.cpp -o build/main_full_simulation.o
+
+
 # Put toghether all the intermidiate object files
 $(TARGET1): $(OBJS1)
 	$(CXX) $(OBJS1) -o $(TARGET1) $(LDFLAGS)
@@ -82,6 +94,9 @@ $(TARGET3): $(OBJS3)
 $(TARGET4): $(OBJS4)
 	$(CXX) $(OBJS4) -o $(TARGET4) $(LDFLAGS)
 
+$(TARGET5): $(OBJS5)
+	$(CXX) $(OBJS5) -o $(TARGET5) $(LDFLAGS)
+
 # With the command "make clean" remove the .o files saved in build and created images
 clean:
-	-rm build/*.o $(TARGET1) $(TARGET2) $(TARGET3) data/*.pgm data/*.log data/*.csv
+	-rm build/*.o $(TARGET1) $(TARGET2) $(TARGET3) $(TARGET4) $(TARGET5) data/*.pgm data/*.log data/*.csv
