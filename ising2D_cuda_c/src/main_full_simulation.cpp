@@ -28,10 +28,23 @@ int main() {
     IsingSystem_imp sys;
     allocate_system_imp(sys, L, 1/beta, mc_steps_num);
 
+    // Prepare the log file
+    std::string log_path = "data/full_sim_" + std::to_string(L) + ".log";
+    std::ofstream log_file_stream = header_log_imp(log_path, sys); 
+
     // Initialize the lattice 
+    printf("Lattice initialization ... ");
     init_hot_gpu_imp<false>(sys, RANDOM_SEED);
+    sync_lattice_to_host_imp(sys);
     // Debug 
-    printf("Lattice initialization ... done!\n");
+    printf("done!\n");
+
+    // Save the image of the starting state of the lattice
+    printf("Saving the snapshot of the starting state of the lattice ... ");
+    std::string pgm_filename_start = "data/starting_lattice_" + std::to_string(L) + ".pgm";
+    write_lattice_pgm_imp(pgm_filename_start.c_str(), sys.h_lattice, sys.L, 10, 255);
+    printf("done!\n");
+    printf("PGM image for L=%d created in the data/ directory!\n", sys.L);
 
     for (int s=0; s < mc_steps_num; s++){
         if(s==0){
@@ -52,10 +65,24 @@ int main() {
 
     // Debug 
     printf("Simulation completed!\n");
+
+    // Save the ending state of the lattice
+    printf("Saving the snapshot of the ending state of the lattice ... ");
     std::string pgm_filename_end = "data/ending_lattice_" + std::to_string(L) + ".pgm";
     write_lattice_pgm_imp(pgm_filename_end.c_str(), sys.h_lattice, sys.L, 10, 255);
+    printf("done!\n");
     printf("PGM image for L=%d created in the data/ directory!\n", sys.L);
     // Debug 
-    printf("Ending state of the lattice saved in the .pgm file.\n");
+    printf("Ending state of the lattice saved in the .pgm file %s.\n", pgm_filename_end.c_str());
+
+    // Save the data in the csv file
+    printf("Saving the data in a csv file ... ");
+    std::string data_filename = "data/data_history_" + std::to_string(L) + ".csv";
+    history_results_csv(data_filename, sys.h_hist_flips, sys.h_hist_dE, sys.h_hist_dM, mc_steps_num);
+    printf("done!\n");
+    printf("Data saved int the file %s!\n", data_filename.c_str());
+
+    // Garbage collecting
+    free_system(sys);
 
 }
