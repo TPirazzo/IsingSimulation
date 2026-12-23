@@ -365,7 +365,7 @@ float init_hot_gpu_imp(IsingSystem_imp &sys, unsigned long long seed){
         cudaCheckError(cudaEventRecord(start));
     }
 
-    lattice_initialization_kernel_imp<<<gridDim, blockDim>>>(sys.d_lattice, sys.L, seed);
+    lattice_initialization_kernel_imp <<< gridDim, blockDim >>> (sys.d_lattice, sys.L, seed);
     
     if (MeasureTime){
         cudaCheckError(cudaGetLastError());
