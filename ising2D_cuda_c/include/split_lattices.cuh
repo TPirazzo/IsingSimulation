@@ -7,6 +7,7 @@ struct IsingSystem_imp{
     int L;      // Linear size of the lattice
     int N;      // Number of spins in the lattice
     float T;    // Temperature
+    bool hot;   // If true we start from an "hot" state, otherwise we start from a "cold" state
 
     int8_t *h_lattice;     // Pointer to lattice on the host
     int8_t *d_lattice;     // Pointer to lattice on the device
@@ -33,7 +34,7 @@ struct IsingSystem_imp{
 };
 
 // Wrapper functions
-void allocate_system_imp(IsingSystem_imp &sys, int L, float T, int steps);
+void allocate_system_imp(IsingSystem_imp &sys, int L, float T, int steps, bool hot_init);
 void sync_lattice_to_host_imp(IsingSystem_imp &sys);
 void free_system(IsingSystem_imp &sys);
 

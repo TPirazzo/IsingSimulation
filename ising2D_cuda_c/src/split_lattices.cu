@@ -9,7 +9,7 @@
 //          Implemented kernels
 //==========================================
 
-__global__ void lattice_initialization_kernel_imp(int8_t *d_lattice, int lattice_linear_size, unsigned long long seed) {
+__global__ void lattice_initialization_kernel_imp(int8_t *d_lattice, int lattice_linear_size, bool hot, unsigned long long seed) {
 
     // Define the global index
     int col = blockIdx.x * blockDim.x + threadIdx.x;
@@ -24,10 +24,13 @@ __global__ void lattice_initialization_kernel_imp(int8_t *d_lattice, int lattice
         // Set up a deterministic initialization
         curandStatePhilox4_32_10_t local_state;
         curand_init(seed, idx, 0, &local_state);
-
-        // Draw a number from a uniform distribution to istantiate the spin
-        float r = curand_uniform(&local_state);
-        d_lattice[idx] = (r < 0.5f) ? -1 : 1;
+        if(hot==true){
+            // Draw a number from a uniform distribution to istantiate the spin
+            float r = curand_uniform(&local_state);
+            d_lattice[idx] = (r < 0.5f) ? -1 : 1;
+        }else{
+            d_lattice[idx] = 1;
+        }
     }
 }
 
@@ -296,10 +299,11 @@ __global__ void record_step_observables(const int *d_block_flips,
 // ====================================================
 
 // Wrap function to allocate and manage the memory
-void allocate_system_imp(IsingSystem_imp &sys, int L, float T, int steps){
+void allocate_system_imp(IsingSystem_imp &sys, int L, float T, int steps, bool hot_init){
     sys.L = L;
     sys.T = T;
     sys.N = L * L;
+    sys.hot = hot_init;
     sys.lattice_mem_size = sys.N * sizeof(int8_t);
     sys.half_lattice_mem_size = L * (L/2) * sizeof(int8_t);
     sys.history_arrays_size = steps * sizeof(int);
@@ -365,7 +369,7 @@ float init_hot_gpu_imp(IsingSystem_imp &sys, unsigned long long seed){
         cudaCheckError(cudaEventRecord(start));
     }
 
-    lattice_initialization_kernel_imp <<< gridDim, blockDim >>> (sys.d_lattice, sys.L, seed);
+    lattice_initialization_kernel_imp <<< gridDim, blockDim >>> (sys.d_lattice, sys.L, sys.hot, seed);
     
     if (MeasureTime){
         cudaCheckError(cudaGetLastError());

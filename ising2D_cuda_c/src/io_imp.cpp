@@ -79,6 +79,7 @@ std::ofstream header_log_imp(const std::string& log_filename, const IsingSystem_
     log_file << "Linear size of the simulated system: " << system.L << "\n";
     log_file << "Temperature: " << system.T << "\n";
     log_file << "Memory size of the lattice: " << system.lattice_mem_size << "\n";
+    log_file << "Hot initialization: " << system.hot << "\n";
 
     return log_file;
 }

@@ -26,7 +26,7 @@ int main() {
 
     // Initialize the system
     IsingSystem_imp sys;
-    allocate_system_imp(sys, L, 1/beta, mc_steps_num);
+    allocate_system_imp(sys, L, 1/beta, mc_steps_num, false);
 
     // Prepare the log file
     std::string log_path = "data/full_sim_" + std::to_string(L) + ".log";
@@ -38,6 +38,9 @@ int main() {
     sync_lattice_to_host_imp(sys);
     // Debug 
     printf("done!\n");
+
+    // Compute the starting value of E and M
+    // ...
 
     // Save the image of the starting state of the lattice
     printf("Saving the snapshot of the starting state of the lattice ... ");
