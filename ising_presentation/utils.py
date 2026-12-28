@@ -1,37 +1,39 @@
 from manim import *
 import numpy as np
+from PIL import Image
 
 # ==========================================
 # PALETTE (3Blue1Brown style)
 # ==========================================
-COLOR_SPIN_UP = BLUE_C       # #58C4DD (Spin +1)
+#COLOR_SPIN_UP = BLUE_C       # #58C4DD (Spin +1)
+COLOR_SPIN_UP = "#7B68EE"
 COLOR_SPIN_DOWN = MAROON_B   # #EC92AB (Spin -1)
-COLOR_BG_DARK = "#111111"    # Sfondo alternativo leggermente più morbido del nero puro
-COLOR_ACCENT = YELLOW        # Per evidenziare parametri chiave o formule
-COLOR_PARITY_0 = TEAL_B      # Siti pari nella scacchiera CUDA
-COLOR_PARITY_1 = GOLD_B      # Siti dispari nella scacchiera CUDA
+COLOR_BG_DARK = "#111111"    # Slightly softer dark background than pure black
+COLOR_ACCENT = YELLOW        # Highlight key parameters or formulas
+COLOR_PARITY_0 = TEAL_B      # Even sites in CUDA checkerboard
+COLOR_PARITY_1 = GOLD_B      # Odd sites in CUDA checkerboard
 
 # ==========================================
 # TEXT AND HEADERS
 # ==========================================
-def create_header(title_str, subtitle_str=None, colore=BLUE_C):
+def create_header(title_str, subtitle_str=None, color=BLUE_C):
     """
-    Create a uniform header on the top of each slide.
+    Create a uniform header at the top of each slide.
     """
 
-    title = Text(title_str, font_size=40, color=colore).to_edge(UP, buff=0.4)
+    title = Text(title_str, font_size=40, color=color).to_edge(UP, buff=0.4)
     if subtitle_str:
         subtitle = Text(subtitle_str, font_size=24, color=GREY_B).next_to(title, DOWN, buff=0.15)
         return VGroup(title, subtitle)
     return title
 
 # ==========================================
-# ISING lATTICE 
+# ISING LATTICE (Vectorial for small grids)
 # ==========================================
 def create_vectorial_lattice(state_matrix, side_length=0.4, buff=0.03):
     """
-    Convert a 2D Numpy array (+1 / -1) in a VGroup of Manim squares.
-    Ideal for small grids (ex. 25x25).
+    Convert a 2D NumPy array (+1 / -1) into a VGroup of Manim squares.
+    Ideal for small grids (e.g., up to 25x25).
     """
 
     N = state_matrix.shape[0]
@@ -47,24 +49,25 @@ def create_vectorial_lattice(state_matrix, side_length=0.4, buff=0.03):
 
 def update_vectorial_lattice(squares_group, state_matrix):
     """
-    Update the colors of an existing VGroup without ricreate it from scratch.
+    Update the colors of an existing VGroup without recreating it from scratch.
     """
+
     for idx, val in enumerate(state_matrix.flatten()):
         squares_group[idx].set_fill(COLOR_SPIN_UP if val == 1 else COLOR_SPIN_DOWN)
 
 # ==========================================
-# HQ LATTICE (BIG GRIDS 100x100+)
+# HQ LATTICE (Big grids 100x100+)
 # ==========================================
-def big_lattice(state_matrix, altezza_target=4.5):
+def matrix_to_image(state_matrix, target_height=4.5):
     """
-    Convert a Numpy 2D array (+1 / -1) in an ultra-fast ImageMobject.
-    Ideal to show real results of the CUDA simulation (ex. 256x256 o 512x512).
+    Convert a 2D NumPy array (+1 / -1) into an ultra-fast ImageMobject.
+    Ideal for displaying real CUDA simulation results (e.g., 256x256 or 512x512).
     """
 
     N = state_matrix.shape[0]
     rgb_array = np.zeros((N, N, 3), dtype=np.uint8)
     
-    # Convert exadecimal colors in Manim in RGB tuple (0-255)
+    # Convert Manim hex colors to RGB tuples (0-255)
     up_rgb = (np.array(color_to_rgb(COLOR_SPIN_UP)) * 255).astype(np.uint8)
     down_rgb = (np.array(color_to_rgb(COLOR_SPIN_DOWN)) * 255).astype(np.uint8)
     
@@ -72,15 +75,17 @@ def big_lattice(state_matrix, altezza_target=4.5):
     rgb_array[state_matrix == -1] = down_rgb
     
     img = ImageMobject(rgb_array)
-    img.set_resampling_algorithm(RESAMPLING_ALGORITHMS["nearest"]) # Pixel without blur effect
-    img.height = altezza_target
+    img.set_resampling_algorithm(RESAMPLING_ALGORITHMS["nearest"]) # Sharp pixels without blur
+    img.height = target_height
     return img
 
 # ==========================================
-# STD CODE BLOCK
+# STANDARD CODE BLOCK
 # ==========================================
 def create_code_block(code_str, language="python", font_size=18):
-    """Create a block of code with a dark theme"""
+    """
+    Create a dark-themed code block with window styling.
+    """
 
     return Code(
         code_string=code_str,
@@ -90,3 +95,44 @@ def create_code_block(code_str, language="python", font_size=18):
         formatter_style="monokai",
         paragraph_config={"font_size": font_size}
     )
+
+# ==========================================
+# GIFs
+# ==========================================
+
+def play_gif_animation(scene, gif_path, target_height=4.5, position=ORIGIN, frame_duration=0.05):
+    """
+    Extract frames from a .gif file and play them smoothly in a Manim scene.
+    """
+    
+    gif = Image.open(gif_path)
+    frames = []
+    
+    # Extract every frame as an RGB numpy array
+    try:
+        while True:
+            frame_rgb = np.array(gif.convert("RGB"))
+            frames.append(frame_rgb)
+            gif.seek(gif.tell() + 1)
+    except EOFError:
+        pass
+
+    # Display the first frame
+    img_mob = ImageMobject(frames[0])
+    img_mob.set_resampling_algorithm(RESAMPLING_ALGORITHMS["nearest"])
+    img_mob.height = target_height
+    img_mob.move_to(position)
+    
+    scene.add(img_mob)
+
+    # Update pixel array frame by frame
+    for frame in frames[1:]:
+        new_img = ImageMobject(frame)
+        new_img.set_resampling_algorithm(RESAMPLING_ALGORITHMS["nearest"])
+        new_img.height = target_height
+        new_img.move_to(position)
+        
+        img_mob.become(new_img)
+        scene.wait(frame_duration)
+
+    return img_mob
