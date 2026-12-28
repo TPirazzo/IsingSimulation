@@ -58,26 +58,25 @@ def update_vectorial_lattice(squares_group, state_matrix):
 # ==========================================
 # HQ LATTICE (Big grids 100x100+)
 # ==========================================
-def matrix_to_image(state_matrix, target_height=4.5):
-    """
-    Convert a 2D NumPy array (+1 / -1) into an ultra-fast ImageMobject.
-    Ideal for displaying real CUDA simulation results (e.g., 256x256 or 512x512).
-    """
+# Precompute RGB values once at module level
+UP_RGB = (np.array(color_to_rgb(COLOR_SPIN_UP)) * 255).astype(np.uint8)
+DOWN_RGB = (np.array(color_to_rgb(COLOR_SPIN_DOWN)) * 255).astype(np.uint8)
 
-    N = state_matrix.shape[0]
-    rgb_array = np.zeros((N, N, 3), dtype=np.uint8)
-    
-    # Convert Manim hex colors to RGB tuples (0-255)
-    up_rgb = (np.array(color_to_rgb(COLOR_SPIN_UP)) * 255).astype(np.uint8)
-    down_rgb = (np.array(color_to_rgb(COLOR_SPIN_DOWN)) * 255).astype(np.uint8)
-    
-    rgb_array[state_matrix == 1] = up_rgb
-    rgb_array[state_matrix == -1] = down_rgb
-    
-    img = ImageMobject(rgb_array)
-    img.set_resampling_algorithm(RESAMPLING_ALGORITHMS["nearest"]) # Sharp pixels without blur
+def state_to_rgb(state_matrix: np.ndarray) -> np.ndarray:
+    """
+    Fast conversion of a 2D spin matrix (+1 / -1) into an (N, N, 3) uint8 RGB array.
+    """
+    return np.where(state_matrix[..., None] == 1, UP_RGB, DOWN_RGB).astype(np.uint8)
+
+def matrix_to_image(state_matrix: np.ndarray, target_height: float = 4.5) -> ImageMobject:
+    """
+    Convert a 2D NumPy array (+1 / -1) into an ImageMobject with nearest-neighbor scaling.
+    """
+    img = ImageMobject(state_to_rgb(state_matrix))
+    img.set_resampling_algorithm(RESAMPLING_ALGORITHMS["nearest"])
     img.height = target_height
     return img
+
 
 # ==========================================
 # STANDARD CODE BLOCK
