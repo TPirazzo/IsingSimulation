@@ -218,3 +218,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Manim presentation
+media/
+slides/
+__pycache__/
+.vscode
