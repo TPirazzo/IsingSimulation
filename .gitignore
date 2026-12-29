@@ -224,3 +224,11 @@ media/
 slides/
 __pycache__/
 .vscode
+
+# perf
+perf.data*
+*.data
+
+# csv data files
+*.csv
+*.txt
