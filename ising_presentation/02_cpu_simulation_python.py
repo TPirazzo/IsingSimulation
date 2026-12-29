@@ -6,12 +6,17 @@ from utils import *
 
 class PythonBaselineSlide(Slide):
     def construct(self):
+
         # Load simulation data from Jupyter Notebook
         data = np.load("data/python_sim_64.npz")
         history = data["history"]
+        obs_data = np.load("data/python_sim_64_obs.npz")
+        energies = obs_data["energies"]
+        magnetizations = obs_data["magnetizations"]
         N = int(data["N"])
         beta = float(data["beta"])
         sweeps = int(data["sweeps"])
+        obs_sweeps = int(obs_data["sweeps"])
         save_every = int(data["save_every"])
         elapsed_time = float(data["elapsed_time"])
 
@@ -124,3 +129,67 @@ class PythonBaselineSlide(Slide):
 
         self.play(FadeIn(time_badge, shift=UP * 0.1))
         self.next_slide()
+
+        # Dissolve all
+        self.play(FadeOut(*self.mobjects))
+
+       # 1. Calcola l'asse X esatto in base alla lunghezza reale dell'array 'energies'
+        # (Funziona sia se hai salvato ogni sweep, sia se hai salvato ogni 'save_every' sweep)
+        x_vals = np.linspace(0, sweeps, len(energies))
+
+        # 2. Calcola i limiti Y automaticamente con un piccolo margine (padding)
+        y_min = float(np.min(energies)) - 0.1
+        y_max = float(np.max(energies)) + 0.1
+        y_step = round((y_max - y_min) / 4, 2) or 0.5
+
+        # 3. Crea gli assi SENZA frecce a punta (include_ticks=True, tips=False)
+        ax_energy = Axes(
+            x_range=[0, sweeps, max(1, sweeps // 5)],
+            y_range=[y_min, y_max, y_step],
+            x_length=5.5,
+            y_length=3.2,
+            tips=False,  # <--- ELIMINA LE FRECCE ENORMI!
+            axis_config={
+                "include_numbers": True,
+                "font_size": 18,
+                "stroke_width": 2,
+                "color": GREY_B,
+            },
+            x_axis_config={"decimal_number_config": {"num_decimal_places": 0}},
+            y_axis_config={"decimal_number_config": {"num_decimal_places": 2}},
+        )
+
+        # Set the right position for the x-axis
+        ax_energy.x_axis.shift(DOWN * (ax_energy.c2p(0, 0)[1] - ax_energy.c2p(0, y_min)[1]))
+
+        x_label = ax_energy.get_x_axis_label(Text("Sweeps", font_size=18), edge=DOWN, direction=DOWN, buff=0.2)
+        y_label = ax_energy.get_y_axis_label(Text("E / N²", font_size=18), edge=LEFT, direction=LEFT, buff=0.2)
+
+        # 4. Disegna la curva usando plot_line_graph
+        energy_curve = ax_energy.plot_line_graph(
+            x_values=x_vals,
+            y_values=energies,
+            line_color=COLOR_SPIN_UP,
+            add_vertex_dots=False,
+            stroke_width=2.5
+        )
+
+        # Raggruppa tutto e mostra
+        energy_plot = VGroup(ax_energy, x_label, y_label, energy_curve)
+        self.play(Create(ax_energy), Write(x_label), Write(y_label))
+        self.play(Create(energy_curve), run_time=1.5)
+
+        self.next_slide()
+
+class Graph(Slide):
+    def construct(self):
+
+        # Load the image
+        graph = ImageMobject("images/obs_manim.png")
+        
+        # Scale the image
+        graph.scale(0.8)  # grafico.set_height(5)
+        
+        # Mostra l'immagine con un'animazione
+        self.play(FadeIn(graph))
+        self.wait(2)
