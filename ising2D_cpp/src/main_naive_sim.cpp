@@ -7,6 +7,7 @@
 #include <random>
 #include <chrono>
 
+
 int main(int argc, char* argv[]){
 
     double temp;
@@ -64,6 +65,20 @@ int main(int argc, char* argv[]){
                                  std::to_string(mc_steps_num) + ".csv";
     history.saveToCSV("data/" + data_file_name);
     std::cout << "Results saved to data/" << data_file_name << std::endl;
+
+    // Save the benchmark data in a CSV file
+    std::string bench_file = "data/benchmarks/naive_benchmarks.csv";
+    bool file_exists = std::ifstream(bench_file).good();
+
+    // Open the file in append mode (adds to the end without overwriting)
+    std::ofstream out(bench_file, std::ios::app);
+
+    // Write the header only the first time the file is created
+    if (!file_exists) {
+        out << "method,T,L,steps,seed,elapsed_ms\n";
+    }
+    out << "naive," << temp << "," << L << "," << mc_steps_num << "," << seed << "," << elapsed_ms.count() << "\n";
+    out.close();
 
     return 0;
 
