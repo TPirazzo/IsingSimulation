@@ -59,8 +59,11 @@ int main(int argc, char* argv[]){
     std::cout << "Simulation completed in " << elapsed_ms.count() << " ms" << std::endl;
 
     // Save the data in a CSV file
-    history.saveToCSV("data/ising_naive.csv");
-    std::cout << "Results saved to data/ising_curve.csv" << std::endl;
+    std::string data_file_name = "naive_" + std::to_string(temp) + "_" +
+                                 std::to_string(L) + "_" +
+                                 std::to_string(mc_steps_num) + ".csv";
+    history.saveToCSV("data/" + data_file_name);
+    std::cout << "Results saved to data/" << data_file_name << std::endl;
 
     return 0;
 

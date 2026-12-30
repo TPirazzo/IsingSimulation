@@ -16,7 +16,7 @@ void SimulationHistory::record(int sweep, const Lattice& lat, long long flips) {
 // Method to save the history in a CSV file
 void SimulationHistory::saveToCSV(const std::string& filename) const {
         std::ofstream file(filename);
-        file << "sweep,energy,magnetization\n";
+        file << "sweep,energy,magnetization,flips\n";
         for (size_t i = 0; i < sweeps.size(); ++i) {
             file << sweeps[i] << "," 
                  << energies[i] << "," 
